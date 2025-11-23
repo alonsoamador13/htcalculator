@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clasificador y Orientación de Presión Arterial</title>
+    <!-- Carga de Tailwind CSS para estilos modernos y responsivos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb; /* Fondo claro y suave */
+        }
+        .card {
+            box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .input-group label {
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="card w-full max-w-lg bg-white rounded-xl p-8 space-y-6">
+        <h1 class="text-3xl font-bold text-gray-800 text-center">Clasificador de Presión Arterial</h1>
+        <p class="text-sm text-center text-gray-500">Referencia basada en las guías clínicas **ESC/ESH 2023** (Sociedad Europea de Cardiología/Hipertensión).</p>
+
+        <!-- Formulario de Entrada -->
+        <div class="space-y-4">
+            <!-- Tensión Arterial Sistólica (PAS) -->
+            <div class="input-group">
+                <label for="pas" class="block text-sm text-gray-700 mb-1">Presión Arterial Sistólica (PAS) en mmHg:</label>
+                <input type="number" id="pas" placeholder="Ej: 120" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" min="50" max="300">
+            </div>
+
+            <!-- Tensión Arterial Diastólica (PAD) -->
+            <div class="input-group">
+                <label for="pad" class="block text-sm text-gray-700 mb-1">Presión Arterial Diastólica (PAD) en mmHg:</label>
+                <input type="number" id="pad" placeholder="Ej: 80" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" min="30" max="200">
+            </div>
+
+            <!-- Selector de Diagnóstico -->
+            <div class="input-group pt-2">
+                <label class="block text-sm text-gray-700 mb-2">¿Es un paciente hipertenso diagnosticado?</label>
+                <div class="flex items-center space-x-6">
+                    <label class="flex items-center">
+                        <input type="radio" name="isHypertensive" value="no" checked class="text-blue-600 focus:ring-blue-500 h-4 w-4">
+                        <span class="ml-2 text-sm text-gray-700">No (Población General)</span>
+                    </label>
+                    <label class="flex items-center">
+                        <input type="radio" name="isHypertensive" value="yes" class="text-blue-600 focus:ring-blue-500 h-4 w-4">
+                        <span class="ml-2 text-sm text-gray-700">Sí (Paciente Hipertenso)</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botón de Análisis -->
+        <button onclick="analizarTensionArterial()" class="w-full py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition duration-300 focus:outline-none focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50">
+            Analizar y Obtener Orientación
+        </button>
+
+        <!-- Contenedor de Resultados -->
+        <div id="resultados" class="mt-6 p-5 border-l-4 border-gray-200 rounded-md bg-gray-50 hidden">
+            <p class="font-bold text-lg mb-2 text-gray-800" id="categoria"></p>
+            <p class="text-sm text-gray-700" id="orientacion"></p>
+        </div>
+
+        <!-- Aviso de Advertencia/Error -->
+        <div id="avisoError" class="mt-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg hidden">
+            <p class="text-sm font-medium"></p>
+        </div>
+    </div>
+
+    <script>
+        // Variables globales para elementos del DOM
+        const resultadosDiv = document.getElementById('resultados');
+        const categoriaP = document.getElementById('categoria');
+        const orientacionP = document.getElementById('orientacion');
+        const avisoErrorDiv = document.getElementById('avisoError');
+        const avisoErrorText = avisoErrorDiv.querySelector('p');
+
+        /**
+         * Muestra un mensaje de error en la interfaz.
+         * @param {string} mensaje - Mensaje de error a mostrar.
+         */
+        function mostrarError(mensaje) {
+            resultadosDiv.classList.add('hidden');
+            avisoErrorDiv.classList.remove('hidden');
+            avisoErrorText.textContent = mensaje;
+            avisoErrorDiv.classList.add('bg-red-100', 'border-red-400', 'text-red-700');
+            avisoErrorDiv.classList.remove('bg-yellow-100', 'border-yellow-400', 'text-yellow-700');
+        }
+
+        /**
+         * Muestra los resultados de la clasificación y la orientación.
+         * @param {string} categoria - Nombre de la categoría de PA.
+         * @param {string} orientacion - Recomendación específica.
+         * @param {string} colorClass - Clase de color para el borde de resultados (ej: 'border-green-500').
+         */
+        function mostrarResultados(categoria, orientacion, colorClass) {
+            avisoErrorDiv.classList.add('hidden');
+            resultadosDiv.classList.remove('hidden');
+            // Actualiza el color del borde dinámicamente
+            resultadosDiv.className = `mt-6 p-5 border-l-4 ${colorClass} rounded-md bg-gray-50`;
+            categoriaP.textContent = `Clasificación: ${categoria}`;
+            orientacionP.innerHTML = orientacion; // Usar innerHTML para permitir etiquetas como <strong>
+        }
+
+        /**
+         * Clasifica la lectura de Presión Arterial (PA) según criterios ESC/ESH 2023.
+         * Se usa la lectura más alta para la clasificación (PAS O PAD).
+         * @param {number} pas - Presión Sistólica.
+         * @param {number} pad - Presión Diastólica.
+         * @returns {{categoria: string, color: string}} La categoría y el color asociado.
+         */
+        function clasificarPA(pas, pad) {
+            let categoria = '';
+            let color = ''; // Clase de color de Tailwind para el borde
+
+            if (pas >= 180 || pad >= 110) {
+                // Hipertensión Grado 3 (incluye Emergencia/Urgencia)
+                categoria = 'HIPERTENSIÓN GRADO 3 (RIESGO MUY ALTO)';
+                color = 'border-red-600';
+            } else if (pas >= 160 || pad >= 100) {
+                // Hipertensión Grado 2
+                categoria = 'HIPERTENSIÓN GRADO 2';
+                color = 'border-red-500';
+            } else if (pas >= 140 || pad >= 90) {
+                // Hipertensión Grado 1
+                categoria = 'HIPERTENSIÓN GRADO 1';
+                color = 'border-orange-500';
+            } else if (pas >= 130 || pad >= 85) {
+                // Presión Normal-Alta (High-Normal)
+                categoria = 'PRESIÓN NORMAL-ALTA';
+                color = 'border-yellow-500';
+            } else if (pas >= 120 || pad >= 80) {
+                // Presión Normal
+                categoria = 'PRESIÓN NORMAL';
+                color = 'border-blue-500';
+            } else if (pas < 120 && pad < 80) {
+                // Presión Óptima
+                categoria = 'PRESIÓN ÓPTIMA';
+                color = 'border-green-500';
+            } else {
+                // Lectura atípica/híbrida
+                categoria = 'LECTURA ATÍPICA: Considere el componente más alto.';
+                color = 'border-purple-500';
+            }
+            // NOTA: ESC/ESH 2023 usa PAS/PAD como condiciones 'O' (or).
+
+            return { categoria, color };
+        }
+
+        /**
+         * Genera la orientación específica basada en la categoría de PA y el estado del paciente.
+         * @param {string} categoria - La categoría de PA obtenida de clasificarPA.
+         * @param {boolean} esHipertenso - True si el paciente está diagnosticado.
+         * @returns {string} El texto de orientación.
+         */
+        function generarOrientacion(categoria, esHipertenso) {
+            let orientacion = '';
+
+            // Lógica para PACIENTES HIPERTENSOS DIAGNOSTICADOS (Objetivo: 120-130 / 70-80 mmHg)
+            if (esHipertenso) {
+                orientacion += "<strong>ORIENTACIÓN PARA PACIENTE HIPERTENSO DIAGNOSTICADO:</strong><br><br>";
+                switch (categoria) {
+                    case 'PRESIÓN ÓPTIMA':
+                    case 'PRESIÓN NORMAL':
+                        orientacion += '<strong>¡Control Satisfactorio!</strong> La PA se encuentra en el rango objetivo ($\approx 120-130/70-80$ mmHg). <ul><li>Mantenga el plan de tratamiento y los hábitos de vida saludables.</li><li>Continúe el seguimiento médico rutinario según lo indicado.</li></ul>';
+                        break;
+                    case 'PRESIÓN NORMAL-ALTA':
+                    case 'HIPERTENSIÓN GRADO 1':
+                    case 'HIPERTENSIÓN GRADO 2':
+                        orientacion += '<strong>Presión Fuera del Objetivo.</strong> Las cifras indican que la PA está por encima de los objetivos ($\geq 130/85$ mmHg). <ul><li><strong>Consulte a su médico o cardiólogo lo antes posible</strong> para revisar y, probablemente, intensificar su tratamiento farmacológico.</li><li>Refuerce los cambios en el estilo de vida de inmediato.</li><li>Continúe monitoreando su PA en casa.</li></ul>';
+                        break;
+                    case 'HIPERTENSIÓN GRADO 3 (RIESGO MUY ALTO)':
+                    case 'LECTURA ATÍPICA: Considere el componente más alto.':
+                        orientacion += '<strong>¡ATENCIÓN! RIESGO CARDIOVASCULAR MUY ALTO.</strong> <ul><li><strong>Busque atención médica de urgencia INMEDIATAMENTE</strong> si presenta síntomas graves (dolor de cabeza intenso, dificultad para respirar, dolor en el pecho, etc.).</li><li>Si está asintomático, contacte a su médico de inmediato para una evaluación urgente y ajuste de medicación.</li></ul>';
+                        break;
+                }
+            }
+            // Lógica para POBLACIÓN GENERAL (NO DIAGNOSTICADA)
+            else {
+                orientacion += "<strong>ORIENTACIÓN PARA POBLACIÓN GENERAL (SIN DIAGNÓSTICO):</strong><br><br>";
+                switch (categoria) {
+                    case 'PRESIÓN ÓPTIMA':
+                        orientacion += '<strong>¡Felicidades!</strong> Su presión arterial es Óptima (< 120/80 mmHg). <ul><li>Mantenga un estilo de vida saludable y realice chequeos de rutina.</li></ul>';
+                        break;
+                    case 'PRESIÓN NORMAL':
+                        orientacion += '<strong>Controlado.</strong> Su PA es Normal (120-129/80-84 mmHg). <ul><li>Refuerce los hábitos saludables para mantener las cifras.</li><li>Realice chequeos periódicos.</li></ul>';
+                        break;
+                    case 'PRESIÓN NORMAL-ALTA':
+                        orientacion += '<strong>Riesgo Potencial.</strong> La PA (130-139/85-89 mmHg) no requiere tratamiento farmacológico inmediato (excepto con riesgo cardiovascular muy alto), pero es crítica la intervención en el estilo de vida. <ul><li>Implemente de inmediato cambios dietéticos y ejercicio.</li><li><strong>Reevaluación:</strong> Mida su PA nuevamente en 3-6 meses. Consulte a un médico.</li></ul>';
+                        break;
+                    case 'HIPERTENSIÓN GRADO 1':
+                        orientacion += '<strong>Posible Hipertensión.</strong> Las cifras indican HTA Grado 1 (140-159/90-99 mmHg). <ul><li><strong>Consulte a su médico lo antes posible</strong> (en menos de 1 mes) para confirmar el diagnóstico y discutir un plan que casi siempre incluye medicación.</li><li>Monitoree su PA en casa regularmente.</li></ul>';
+                        break;
+                    case 'HIPERTENSIÓN GRADO 2':
+                        orientacion += '<strong>Hipertensión Grado 2.</strong> Las cifras son altas (160-179/100-109 mmHg). <ul><li><strong>Consulte a un médico inmediatamente</strong> (en menos de 1 semana) para iniciar tratamiento farmacológico y cambios en el estilo de vida.</li><li>El riesgo de complicaciones es alto.</li></ul>';
+                        break;
+                    case 'HIPERTENSIÓN GRADO 3 (RIESGO MUY ALTO)':
+                    case 'LECTURA ATÍPICA: Considere el componente más alto.':
+                        orientacion += '<strong>¡ATENCIÓN! RIESGO CARDIOVASCULAR MUY ALTO.</strong> <ul><li><strong>Busque atención médica de urgencia INMEDIATAMENTE.</strong> La intervención es crítica.</li></ul>';
+                        break;
+                }
+            }
+
+            return orientacion;
+        }
+
+        /**
+         * Función principal para analizar la presión arterial al hacer clic en el botón.
+         */
+        function analizarTensionArterial() {
+            const pasInput = document.getElementById('pas');
+            const padInput = document.getElementById('pad');
+            const isHypertensive = document.querySelector('input[name="isHypertensive"]:checked').value === 'yes';
+
+            const pas = parseInt(pasInput.value);
+            const pad = parseInt(padInput.value);
+
+            // Validación de Entradas
+            if (isNaN(pas) || isNaN(pad) || pasInput.value.trim() === '' || padInput.value.trim() === '') {
+                return mostrarError("Por favor, ingrese valores numéricos válidos para PAS y PAD.");
+            }
+
+            if (pas <= pad) {
+                return mostrarError("La Presión Arterial Sistólica (PAS) debe ser mayor que la Diastólica (PAD). Por favor, verifique los datos.");
+            }
+
+            if (pas < 70 || pad < 40) {
+                 // Advertencia por hipotensión, aunque el foco es hipertensión
+                 avisoErrorDiv.classList.remove('hidden');
+                 avisoErrorDiv.classList.add('bg-yellow-100', 'border-yellow-400', 'text-yellow-700');
+                 avisoErrorDiv.classList.remove('bg-red-100', 'border-red-400', 'text-red-700');
+                 avisoErrorText.textContent = "Advertencia: Las lecturas son muy bajas. Esto podría indicar hipotensión. Consulte a un médico si presenta síntomas como mareos o desmayos.";
+            } else {
+                avisoErrorDiv.classList.add('hidden'); // Ocultar si no hay error/advertencia grave
+            }
+
+            // 1. Clasificar
+            const { categoria, color } = clasificarPA(pas, pad);
+
+            // 2. Generar Orientación Difenrenciada
+            const orientacion = generarOrientacion(categoria, isHypertensive);
+
+            // 3. Mostrar Resultados
+            mostrarResultados(categoria, orientacion, color);
+
+            // Desplazar a la vista del resultado si está oculto (útil en móvil)
+            resultadosDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // Llamada a la función principal para asegurar que las variables están en scope.
+        window.analizarTensionArterial = analizarTensionArterial;
+    </script>
+</body>
+</html>
